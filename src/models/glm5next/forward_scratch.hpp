@@ -3,14 +3,8 @@
 
 #include "models/glm5next/forward.hpp"
 
-#include "basalt/kernels/cpu/exl3_cpu.hpp"
-#include "basalt/kernels/exl3_kernels.hpp"
-#include "basalt/kernels/iq_kernels.hpp"
-#include "models/glm5next/kernels/expert_sum.hpp"
-
 #include <cuda_runtime.h>
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -21,22 +15,6 @@ inline bool ck(cudaError_t e, const char* what, std::string& err) {
     if (e == cudaSuccess) return true;
     err = std::string("glm5next forward: ") + what + ": " + cudaGetErrorString(e);
     return false;
-}
-
-inline bool is_exl3_type(int t) {
-    return kernels::cpu::exl3_supported(t) || kernels::cpu::stq_pair_supported(t);
-}
-
-/// The grouped experts' scratch: the native size, or the EXL3 one when any layer's experts are EXL3-typed.
-inline size_t expert_scratch_bytes(const Pack& p, int n_embd, int n_ff_exp) {
-    size_t b = kernels::native_expert_scratch_bytes(kMaxSumRows, n_ff_exp);
-    for (const ExpertLayer& e : p.experts)
-        if (e.blob_bytes && is_exl3_type(e.gu_type))
-            b = std::max(b, kernels::exl3_expert_scratch_bytes(kMaxSumRows, n_embd, n_ff_exp));
-    for (const ExpertLayer& e : p.mtp_experts)
-        if (e.blob_bytes && is_exl3_type(e.gu_type))
-            b = std::max(b, kernels::exl3_expert_scratch_bytes(kMaxSumRows, n_embd, n_ff_exp));
-    return b;
 }
 
 /// The per-window scratch, sized for a window of at most `cap` tokens. Every pointer is a device block.

@@ -162,15 +162,16 @@ GlmForward::GlmForward(GlmSession& session, std::string& err)
     // its link is still copying in). A block is the tier's window, not the prompt chunk's, so these do not grow with
     // the window: they are not part of what grow() allocates and prefillp::window_units bounds.
     if (model_.tier()) {
-        const size_t ex_scr_bytes = expert_scratch_bytes(model_.pack(), E, geo_.n_ff_exp);
         if (!ck(cudaMalloc(&x_q8_, kernels::native_q8_1_bytes(E, kExpertRows)), "expert activations", err) ||
-            !ck(cudaMalloc(&ex_scr_, ex_scr_bytes), "expert scratch", err) ||
+            !ck(cudaMalloc(&ex_scr_, kernels::native_expert_scratch_bytes(kMaxSumRows, geo_.n_ff_exp)),
+                "expert scratch", err) ||
             !ck(cudaMalloc(reinterpret_cast<void**>(&ex_rows_), (size_t) kMaxSumRows * E * sizeof(float)),
                 "expert rows", err) ||
             !ck(cudaMalloc(reinterpret_cast<void**>(&plan_dev_[0]), sizeof(ExpertPlan)), "expert plan", err) ||
             !ck(cudaMalloc(reinterpret_cast<void**>(&plan_dev_[1]), sizeof(ExpertPlan)), "expert plan 2", err))
             return;
-        held_bytes_ += kernels::native_q8_1_bytes(E, kExpertRows) + ex_scr_bytes +
+        held_bytes_ += kernels::native_q8_1_bytes(E, kExpertRows) +
+                       kernels::native_expert_scratch_bytes(kMaxSumRows, geo_.n_ff_exp) +
                        (uint64_t) kMaxSumRows * E * sizeof(float) + 2 * sizeof(ExpertPlan);
         // The word the sums of blocks whose rows the CPU pool or a second card fill queue behind. The card spins on
         // it in host memory, mapped like the rows those writers land.
@@ -656,14 +657,7 @@ bool GlmForward::run_impl(int seq, const int32_t* tokens, const float* emb_rows,
     }
     // The drafter's cache rows this window completes. It runs inside the window's own pass because everything it
     // reads - the collapsed hiddens, the indexer's cells, the scratch - belongs to this window.
-    if (drafts_) {
-        if (tokens) {
-            if (!mtp_rows(tokens, n_tokens, pos, err)) return false;
-        } else {
-            mtp_keep_ = 0;
-            mtp_prev_pos_ = -1;
-        }
-    }
+    if (drafts_ && !mtp_rows(tokens, n_tokens, pos, err)) return false;
     return ck(core::window_sync::host_sync(session_.stream()), "the forward pass", err);
 }
 
@@ -697,7 +691,7 @@ uint64_t forward_footprint_bytes(const Geometry& g, const Pack& p, bool wide) {
     uint64_t bytes = kQ8Slack;
     if (kqmax > 0) bytes += kernels::native_q8_1_bytes(kqmax, kMmvqCols);
     bytes += kernels::native_q8_1_bytes(g.n_embd, kExpertRows);
-    bytes += expert_scratch_bytes(p, g.n_embd, g.n_ff_exp);
+    bytes += kernels::native_expert_scratch_bytes(kMaxSumRows, g.n_ff_exp);
     bytes += (uint64_t) kMaxSumRows * g.n_embd * sizeof(float);
     bytes += 2 * sizeof(ExpertPlan);
     bytes += prompt_moe_fixed_bytes(p);
