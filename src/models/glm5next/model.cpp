@@ -502,6 +502,7 @@ bool GlmModel::open_mmproj(vision::Mmproj& mp, std::string& err) const {
         err.clear();
         return true;
     }
+    err = err2;
     return false;
 }
 
