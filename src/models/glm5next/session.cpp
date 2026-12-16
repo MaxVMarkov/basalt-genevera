@@ -740,7 +740,10 @@ void GlmSession::end_prompt() {
         // a vision lend whose reclaim failed under pressure retries here, once the prompt's scratch is released
         std::string e;
         if (t->reclaim(e, /*restore=*/true)) vis_borrowed_ = false;
-        else basalt::log::warn("basalt glm5next session", "the vision lend stays pending: %s", e.c_str());
+        else {
+            basalt::log::warn("basalt glm5next session", "the vision lend stays pending: %s", e.c_str());
+            return;   // grow() would spend the free memory this retry needs; images_done skips it the same way
+        }
     }
     t->grow();
 }
