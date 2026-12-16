@@ -165,9 +165,11 @@ std::string write_gguf(const char* path) {
     add_bf16(g, "mm.up.weight", {PROJ, E}, randn((size_t) E * PROJ, 0.02f));
     add_bf16(g, "mm.down.weight", {E, PROJ}, randn((size_t) PROJ * E, 0.02f));
     const std::string b = g.bytes();
-    std::FILE* f = std::fopen(path, "wb");
-    if (!f || std::fwrite(b.data(), 1, b.size(), f) != b.size()) { std::printf("cannot write %s\n", path); std::remove(path); std::exit(2); }
+    std::FILE* f = std::fopen(path, "wbx");   // exclusive: a stale PID-suffixed file is refused, not truncated
+    if (!f) { std::printf("cannot create %s\n", path); std::exit(2); }
+    const bool wrote = std::fwrite(b.data(), 1, b.size(), f) == b.size();
     std::fclose(f);
+    if (!wrote) { std::printf("cannot write %s\n", path); std::remove(path); std::exit(2); }
     return path;
 }
 
