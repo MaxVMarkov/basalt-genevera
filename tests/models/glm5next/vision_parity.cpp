@@ -376,6 +376,15 @@ void check_grid(VisionEncoder& enc, int gx, int gy) {
     const Vec ref = reference(rows, gx, gy);
     const std::string tag = " (" + std::to_string(n) + " rows, " + std::to_string(ng) + " tokens)";
     verdict("encoder vs double reference" + tag, rel_l2(got.data(), ref), 1e-2);
+    // CONTRIBUTING: report the worst coordinate beside the gate. The relative error floors |ref| at 1e-6 so a
+    // near-zero reference cannot divide by ~0; both maxima are reported, only the L2 is gated.
+    double max_abs = 0, max_rel = 0;
+    for (size_t i = 0; i < ref.size(); ++i) {
+        const double d = std::fabs((double) got[i] - ref[i]);
+        max_abs = std::max(max_abs, d);
+        max_rel = std::max(max_rel, d / std::max(std::fabs(ref[i]), 1e-6));
+    }
+    std::printf("%-52s max abs %.3e, max rel %.3e\n", ("  worst coordinate" + tag).c_str(), max_abs, max_rel);
 }
 
 
