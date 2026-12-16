@@ -561,6 +561,13 @@ if(BUILD_TESTING)
   target_include_directories(glm5next_vision_parity PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${_gpu_include_directories})
   target_link_libraries(glm5next_vision_parity PRIVATE model_glm5next model_file ${_gpu_runtime_target})
   basalt_gpu_test(NAME glm5next_vision_parity COMMAND glm5next_vision_parity)
+  # plan_image's min_pixels unit chain against the processor's token budgets: raw pixel area in, merged-token
+  # floors out (the parity fixture never states clip.vision.image_min_pixels, so this is the only coverage of
+  # the conversion; CPU arithmetic, linked like glm5next_pack)
+  add_executable(glm5next_vision_plan_test tests/models/glm5next/vision_plan_test.cpp)
+  target_include_directories(glm5next_vision_plan_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${_gpu_include_directories})
+  target_link_libraries(glm5next_vision_plan_test PRIVATE model_glm5next ${_gpu_runtime_target})
+  basalt_cpu_test(NAME glm5next_vision_plan_test COMMAND glm5next_vision_plan_test)
   # the kernels' own cost at the model's geometry: us per call and GB/s over the bytes each moves (GPU)
   if(BASALT_BUILD_BENCH)
     add_executable(glm5next_kernel_bench tests/models/glm5next/kernels/bench.cpp)
