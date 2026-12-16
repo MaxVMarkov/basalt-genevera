@@ -501,6 +501,7 @@ int run_real(int argc, char** argv) {
     if (!enc.init(mp, blas, err)) { std::printf("init: %s\n", err.c_str()); return 2; }
     std::printf("encoder: %d layers, %d wide, proj %d, merge %d\n",
                 mp.hp().layers, mp.hp().embd, mp.hp().proj, mp.hp().merge);
+    std::vector<std::string> dumps;   // dump destinations written so far: two images with the same stem would collide
     for (const std::string& path : images) {
         std::ifstream f(path, std::ios::binary);
         const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
@@ -532,9 +533,18 @@ int run_real(int argc, char** argv) {
             std::printf("  non-finite value in encoder output\n");
             ++fail;
         }
-        if (!dump.empty() && !write_bytes(dump + "/" + stem(path) + ".f32", out.data(), out.size() * sizeof(float))) {
-            std::printf("  cannot write dump\n");
-            ++fail;
+        if (!dump.empty()) {
+            const std::string dp = dump + "/" + stem(path) + ".f32";
+            if (std::find(dumps.begin(), dumps.end(), dp) != dumps.end()) {
+                std::printf("  %s: duplicate dump destination (same stem as an earlier image)\n", dp.c_str());
+                ++fail;
+            } else if (!write_bytes(dp, out.data(), out.size() * sizeof(float))) {
+                std::printf("  cannot write %s\n", dp.c_str());
+                ++fail;
+            } else {
+                std::printf("  dump %s\n", dp.c_str());
+                dumps.push_back(dp);
+            }
         }
     }
     std::printf("%s\n", fail ? "FAILED" : "all ok");
