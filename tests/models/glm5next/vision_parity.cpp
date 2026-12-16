@@ -33,6 +33,7 @@
 #include <map>
 #include <random>
 #include <string>
+#include <unistd.h>
 #include <vector>
 namespace {
 
@@ -165,7 +166,7 @@ std::string write_gguf(const char* path) {
     add_bf16(g, "mm.down.weight", {E, PROJ}, randn((size_t) PROJ * E, 0.02f));
     const std::string b = g.bytes();
     std::FILE* f = std::fopen(path, "wb");
-    if (!f || std::fwrite(b.data(), 1, b.size(), f) != b.size()) { std::printf("cannot write %s\n", path); std::exit(2); }
+    if (!f || std::fwrite(b.data(), 1, b.size(), f) != b.size()) { std::printf("cannot write %s\n", path); std::remove(path); std::exit(2); }
     std::fclose(f);
     return path;
 }
@@ -555,16 +556,17 @@ int run_real(int argc, char** argv) {
 int main(int argc, char** argv) {
     if (cudaFree(nullptr) != cudaSuccess) { std::printf("no CUDA device\n"); return 77; }
     if (argc > 1 && std::strcmp(argv[1], "--bench") != 0) return run_real(argc, argv);
-    const std::string path = "glm5next_vision_parity.gguf";
+    // A path no other run holds: two invocations in one directory must not truncate or remove each other's fixture.
+    const std::string path = "glm5next_vision_parity_" + std::to_string((unsigned long) getpid()) + ".gguf";
     write_gguf(path.c_str());
     basalt::core::FileRange fr;
     fr.path = path;
     basalt::vision::Mmproj mp;
     std::string err;
-    if (!mp.open(fr, err, "glm5next")) { std::printf("projector: %s\n", err.c_str()); return 1; }
+    if (!mp.open(fr, err, "glm5next")) { std::printf("projector: %s\n", err.c_str()); std::remove(path.c_str()); return 1; }
     basalt::models::glm5next::VisionBlas blas;
     VisionEncoder enc;
-    if (!enc.init(mp, blas, err)) { std::printf("init: %s\n", err.c_str()); return 1; }
+    if (!enc.init(mp, blas, err)) { std::printf("init: %s\n", err.c_str()); std::remove(path.c_str()); return 1; }
     if (argc > 1 && std::strcmp(argv[1], "--bench") == 0) {
         const bool ok = bench_grid(enc, 48, 24);
         std::remove(path.c_str());
