@@ -665,12 +665,16 @@ void GlmSession::images_done() {
     if (stream_) cudaStreamSynchronize(stream_);
     vis_.reset();
     if (!vis_borrowed_) return;
-    vis_borrowed_ = false;
-    if (core::ExpertTier* t = model_.tier()) {
-        std::string e;
-        if (!t->reclaim(e, true)) basalt::log::warn("basalt glm5next", "VRAM expert tier stays closed: %s", e.c_str());
-        t->grow();
+    core::ExpertTier* t = model_.tier();
+    std::string e;
+    if (t && !t->reclaim(e, true)) {
+        // The lend stays pending: end_prompt retries it once the prompt's scratch is released, so one reclaim that
+        // failed under temporary pressure does not strand the closed tier for every later text-only prompt.
+        basalt::log::warn("basalt glm5next", "VRAM expert tier stays closed until a later prompt ends: %s", e.c_str());
+        return;
     }
+    vis_borrowed_ = false;
+    if (t) t->grow();
 }
 
 model::Result GlmSession::prefill_embeddings(const float* rows, int n_rows, int64_t pos, model::ImageGrid) {
@@ -732,6 +736,11 @@ void GlmSession::end_prompt() {
         std::string e;
         if (!t->reclaim(e, /*restore=*/true)) basalt::log::warn("basalt glm5next session", "the expert tier stays small: %s", e.c_str());
         lent_ = false;
+    } else if (vis_borrowed_) {
+        // a vision lend whose reclaim failed under pressure retries here, once the prompt's scratch is released
+        std::string e;
+        if (t->reclaim(e, /*restore=*/true)) vis_borrowed_ = false;
+        else basalt::log::warn("basalt glm5next session", "the vision lend stays pending: %s", e.c_str());
     }
     t->grow();
 }
