@@ -472,20 +472,30 @@ struct VisionEncoder::Impl {
         }
         ctx_dim = (int) t_mgate->ne[1];
 
-        auto f32 = [&](const char* name, int64_t elems) -> float* {
+        // `fast` is the size the contiguous axis (ne[0]) of a matrix must have: the GEMMs read fixed strides, so a
+        // transposed export has the same element count and would load silently wrong. Vectors pass -1 (any rank).
+        auto f32 = [&](const char* name, int64_t elems, int64_t fast = -1) -> float* {
             const TensorRef* t = m.find(name);
             if (!t || t->elems() != elems) {
                 e = std::string("missing or mismatched tensor ") + name;
+                return nullptr;
+            }
+            if (fast >= 0 && (t->ne.size() != 2 || t->ne[0] != fast)) {
+                e = std::string("tensor ") + name + " has unexpected axis order";
                 return nullptr;
             }
             std::vector<float> tmp;
             if (!to_f32_host(t, tmp, e, name)) return nullptr;
             return upload_vec(tmp);
         };
-        auto bf = [&](const char* name, int64_t elems) -> __nv_bfloat16* {
+        auto bf = [&](const char* name, int64_t elems, int64_t fast = -1) -> __nv_bfloat16* {
             const TensorRef* t = m.find(name);
             if (!t || t->elems() != elems) {
                 e = std::string("missing or mismatched tensor ") + name;
+                return nullptr;
+            }
+            if (fast >= 0 && (t->ne.size() != 2 || t->ne[0] != fast)) {
+                e = std::string("tensor ") + name + " has unexpected axis order";
                 return nullptr;
             }
             std::vector<__nv_bfloat16> tmp;
@@ -498,7 +508,9 @@ struct VisionEncoder::Impl {
             const TensorRef* t0 = m.find("v.patch_embd.weight");
             const TensorRef* t1 = m.find("v.patch_embd.weight.1");
             const int64_t elems = (int64_t) E * kVisionPatchValues;
-            if (!t0 || t0->elems() != elems || !t1 || t1->elems() != elems) {
+            // The patch values run contiguously inside each embedding row, so the file may spell the patch axis as
+            // one dim or as 14 x 14 x 3; what must hold is that E is the last (slowest) axis.
+            if (!t0 || t0->elems() != elems || t0->ne.back() != E || !t1 || t1->elems() != elems || t1->ne.back() != E) {
                 e = "missing or mismatched v.patch_embd.weight(.1)";
                 return false;
             }
@@ -516,7 +528,9 @@ struct VisionEncoder::Impl {
         {
             const TensorRef* tds = m.find("mm.patch_merger.weight");
             const int64_t elems = (int64_t) proj * 4 * E;
-            if (!tds || tds->elems() != elems) {
+            // The permute below indexes raw[((o * E + c) * 2 + ky) * 2 + kx], so the file must store kx fastest,
+            // then ky, then C: ne == {2, 2, E, proj}.
+            if (!tds || tds->elems() != elems || tds->ne.size() != 4 || tds->ne[0] != 2 || tds->ne[1] != 2 || tds->ne[2] != E) {
                 e = "missing or mismatched mm.patch_merger.weight";
                 return false;
             }
@@ -531,12 +545,12 @@ struct VisionEncoder::Impl {
             wds = upload_vec(perm);
         }
         bds = f32("mm.patch_merger.bias", proj);
-        wfc = bf("mm.model.fc.weight", (int64_t) proj * proj);
+        wfc = bf("mm.model.fc.weight", (int64_t) proj * proj, proj);
         mnorm_w = f32("mm.post_norm.weight", proj);
         mnorm_b = f32("mm.post_norm.bias", proj);
-        mgate = bf("mm.gate.weight", (int64_t) ctx_dim * proj);
-        mup = bf("mm.up.weight", (int64_t) ctx_dim * proj);
-        mdown = bf("mm.down.weight", (int64_t) proj * ctx_dim);
+        mgate = bf("mm.gate.weight", (int64_t) ctx_dim * proj, proj);
+        mup = bf("mm.up.weight", (int64_t) ctx_dim * proj, proj);
+        mdown = bf("mm.down.weight", (int64_t) proj * ctx_dim, ctx_dim);
         if (!wpatch || !bpatch || !postw || !wds || !bds || !wfc || !mnorm_w || !mnorm_b || !mgate || !mup || !mdown)
             return false;
 
@@ -553,11 +567,11 @@ struct VisionEncoder::Impl {
             ly.bgate = f32((p + "ffn_gate.bias").c_str(), F);
             ly.bup = f32((p + "ffn_up.bias").c_str(), F);
             ly.bdown = f32((p + "ffn_down.bias").c_str(), E);
-            ly.wqkv = bf((p + "attn_qkv.weight").c_str(), (int64_t) QKV * E);
-            ly.wo = bf((p + "attn_out.weight").c_str(), (int64_t) E * E);
-            ly.wgate = bf((p + "ffn_gate.weight").c_str(), (int64_t) F * E);
-            ly.wup = bf((p + "ffn_up.weight").c_str(), (int64_t) F * E);
-            ly.wdown = bf((p + "ffn_down.weight").c_str(), (int64_t) E * F);
+            ly.wqkv = bf((p + "attn_qkv.weight").c_str(), (int64_t) QKV * E, E);
+            ly.wo = bf((p + "attn_out.weight").c_str(), (int64_t) E * E, E);
+            ly.wgate = bf((p + "ffn_gate.weight").c_str(), (int64_t) F * E, E);
+            ly.wup = bf((p + "ffn_up.weight").c_str(), (int64_t) F * E, E);
+            ly.wdown = bf((p + "ffn_down.weight").c_str(), (int64_t) E * F, F);
             if (!ly.ln1 || !ly.ln2 || !ly.bqkv || !ly.qn || !ly.kn || !ly.bo || !ly.bgate || !ly.bup || !ly.bdown ||
                 !ly.wqkv || !ly.wo || !ly.wgate || !ly.wup || !ly.wdown)
                 return false;
