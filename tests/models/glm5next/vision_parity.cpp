@@ -383,10 +383,10 @@ void check_grid(VisionEncoder& enc, int gx, int gy) {
 size_t weight_bytes() {
     const size_t f32 = 4, bf16 = 2;
     size_t w = 2 * (size_t) E * PV * f32;   // patch.weight + patch.weight2
-    const size_t layer = 4 * (size_t) E * f32 + (size_t) QKV * E * bf16 + (size_t) QKV * f32 + 2 * (size_t) D * f32 +
+    const size_t layer = 2 * (size_t) E * f32 + (size_t) QKV * E * bf16 + (size_t) QKV * f32 + 2 * (size_t) D * f32 +
                          (size_t) E * E * bf16 + (size_t) E * f32 +
                          2 * ((size_t) F * E * bf16 + (size_t) F * f32) + (size_t) E * F * bf16 + (size_t) E * f32;
-    w += LAYERS * layer + (size_t) E * f32;   // norms + post_ln.weight
+    w += LAYERS * layer + 2 * (size_t) E * f32;   // patch bias + post_ln.weight
     w += 4 * (size_t) E * PROJ * f32 + (size_t) PROJ * f32;   // patch merger + bias
     w += (size_t) PROJ * PROJ * bf16 + 2 * (size_t) PROJ * f32;   // mm fc + post_norm
     w += 2 * (size_t) PROJ * E * bf16 + (size_t) E * PROJ * bf16;   // mm gate/up/down
