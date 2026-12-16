@@ -391,7 +391,7 @@ void check_grid(VisionEncoder& enc, int gx, int gy) {
 // Weight bytes one encode reads (bf16 matrices 2 B/elem, f32 patches/norms/biases 4 B/elem).
 size_t weight_bytes() {
     const size_t f32 = 4, bf16 = 2;
-    size_t w = 2 * (size_t) E * PV * f32;   // patch.weight + patch.weight2
+    size_t w = (size_t) E * PV * f32;   // the fused patch matrix: init sums the two frame weights once, an encode reads the sum
     const size_t layer = 2 * (size_t) E * f32 + (size_t) QKV * E * bf16 + (size_t) QKV * f32 + 2 * (size_t) D * f32 +
                          (size_t) E * E * bf16 + (size_t) E * f32 +
                          2 * ((size_t) F * E * bf16 + (size_t) F * f32) + (size_t) E * F * bf16 + (size_t) E * f32;
