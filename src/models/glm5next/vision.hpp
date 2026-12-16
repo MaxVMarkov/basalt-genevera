@@ -12,7 +12,7 @@ namespace basalt::models::glm5next {
 
 constexpr int kVisionPatch = 14;
 constexpr int kVisionPatchValues = 3 * kVisionPatch * kVisionPatch;   ///< one spatial patch: channel, y, x
-constexpr int kVisionMaxTokens = 4096;                                ///< merged tokens of the largest image
+constexpr int kVisionMaxTokens = 8000;                                ///< merged tokens of the largest image
 struct VisionPlan {
     int width = 0, height = 0;         ///< aligned canvas in pixels (multiples of patch * merge = 28)
     int content_w = 0, content_h = 0;  ///< aspect-preserving resized content at top-left (zero-padded to width x height)
