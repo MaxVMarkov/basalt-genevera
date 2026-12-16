@@ -15,6 +15,7 @@
 // The reference rounds to bf16 exactly where the encoder's kernels do, so what is left is accumulation order
 // and the approximate math functions; the gate is the relative L2 of the whole output.
 #include "basalt/core/model_file.hpp"
+#include "basalt/platform/system.hpp"
 #include "basalt/vision/mmproj.hpp"
 #include "basalt/vision/preprocess.hpp"
 #include "models/glm5next/vision.hpp"
@@ -33,7 +34,6 @@
 #include <map>
 #include <random>
 #include <string>
-#include <unistd.h>
 #include <vector>
 namespace {
 
@@ -558,7 +558,7 @@ int main(int argc, char** argv) {
     if (cudaFree(nullptr) != cudaSuccess) { std::printf("no CUDA device\n"); return 77; }
     if (argc > 1 && std::strcmp(argv[1], "--bench") != 0) return run_real(argc, argv);
     // A path no other run holds: two invocations in one directory must not truncate or remove each other's fixture.
-    const std::string path = "glm5next_vision_parity_" + std::to_string((unsigned long) getpid()) + ".gguf";
+    const std::string path = "glm5next_vision_parity_" + std::to_string((long long) basalt::platform::process_id()) + ".gguf";
     write_gguf(path.c_str());
     basalt::core::FileRange fr;
     fr.path = path;
