@@ -411,6 +411,15 @@ class ConfigFile(unittest.TestCase):
 
 
 class Precedence(unittest.TestCase):
+    def test_proj_edit_flag_forwarded(self):
+        _, _, file_words, cli_words = parse(["--proj-edit=override.safetensors"],
+                                            {"engine": {"proj-edit": "base.npz"}})
+        self.assertEqual(file_words, ["--proj-edit", "base.npz"])
+        self.assertEqual(cli_words, ["--proj-edit", "override.safetensors"])
+        self.assertIn("--proj-edit", engine_flags_for_models({"deepseek41"}))
+        self.assertNotIn("--proj-edit", engine_flags_for_models({"qwen4exp"}))
+        check_engine_flags(file_words + cli_words, engine_flags_for_models({"deepseek41"}), "cli")
+
     def test_server_options(self):
         a, *_ = parse([], {"server": {"port": 9000, "alias": "cfg"}})
         self.assertEqual((a.port, a.alias), (9000, "cfg"))
