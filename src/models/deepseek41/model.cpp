@@ -172,8 +172,13 @@ bool DsModel::load(core::LoadPlan& plan, bool ple_ram, std::string& err) {
             if (!engram_ram_.open(e.path, e.file_offset, e.rows * (uint64_t) e.row_bytes, core::RamTable::kNgramPart, plan, err) ||
                 !engram_->open_ram(engram_ram_.data(), e.rows, err, e.row_bytes))
                 return false;
-        } else if (!engram_->open(e.path, e.file_offset, e.rows, 256, 1 << 20, err, e.row_bytes)) {
-            return false;
+        } else {
+            // local test knobs: --ple-row-cache/--ple-inflight are qwen4exp-only in the flag table
+            uint64_t cache_rows = 1ull << 20;
+            uint32_t inflight = 256;
+            if (const char* v = std::getenv("BASALT_PLE_ROW_CACHE")) cache_rows = std::strtoull(v, nullptr, 10);
+            if (const char* v = std::getenv("BASALT_PLE_INFLIGHT")) inflight = (uint32_t) std::strtoul(v, nullptr, 10);
+            if (!engram_->open(e.path, e.file_offset, e.rows, inflight, cache_rows, err, e.row_bytes)) return false;
         }
     }
     return true;
